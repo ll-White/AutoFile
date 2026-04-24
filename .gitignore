@@ -1,0 +1,67 @@
+# Build outputs
+build/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+*.cmake
+!CMakeLists.txt
+
+# Compiled binaries and intermediate files
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+
+# Qt/CMake generated files
+*_autogen/
+moc_*.cpp
+moc_predefs.h
+qrc_*.cpp
+ui_*.h
+*.user
+*.pro.user*
+
+# Runtime logs and local generated data
+*.log
+server_cache/
+phase*-demo*.txt
+phase*-cache*.txt
+phase10-resume*.txt
+*.received.txt
+stop.flag
+
+# Local database/cache/temp files
+*.db
+*.sqlite
+*.sqlite3
+*.tmp
+*.bak
+*.old
+
+# Python local files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# IDE and OS metadata
+.idea/
+.vscode/
+*.suo
+*.user
+*.swp
+*.swn
+.DS_Store
+Thumbs.db
+desktop.ini
