@@ -48,6 +48,7 @@ const char FileTransferResumeQueryReq[] = "FILE_TRANSFER_RESUME_QUERY_REQ";
 const char FileTransferResumeQueryRsp[] = "FILE_TRANSFER_RESUME_QUERY_RSP";
 const char FileChunk[] = "FILE_CHUNK";
 const char FileChunkAck[] = "FILE_CHUNK_ACK";
+const char FileChunkRetryNotify[] = "FILE_CHUNK_RETRY_NOTIFY";
 const char FileStreamEnd[] = "FILE_STREAM_END";
 const char ServerCacheUploadChunk[] = "SERVER_CACHE_UPLOAD_CHUNK";
 const char ServerCacheUploadAck[] = "SERVER_CACHE_UPLOAD_ACK";
@@ -69,9 +70,38 @@ const int InternalError = 1503;
 const int RepoNotFound = 1401;
 const int RepoUnavailable = 1402;
 const int RepoPermissionDenied = 1403;
+const int AccessDenied = 1404;
 const int TransferNotFound = 1301;
 const int TransferStateInvalid = 1302;
+const int ChunkMismatch = 1305;
+const int TransferTimeout = 1306;
 } // namespace ErrorCode
+
+namespace ProtocolFeature {
+const char BinaryChunkAck[] = "binary_chunk_ack";
+const char LegacyJsonChunkAck[] = "legacy_json_chunk_ack";
+} // namespace ProtocolFeature
+
+namespace AckTransport {
+const char BinaryFrame[] = "binary_frame";
+const char LegacyJson[] = "legacy_json";
+} // namespace AckTransport
+
+namespace AckProtocol {
+const int CurrentVersion = 1;
+const int LegacyJsonDeprecatedSinceVersion = 1;
+const int LegacyJsonRemoveInVersion = 2;
+const char HeaderJsonEnvelope[] = "header_json_envelope";
+const char StructuredPayloadV2[] = "structured_payload_v2";
+inline bool acceptsLegacyJsonAck(int ackProtocolVersion)
+{
+    return ackProtocolVersion < LegacyJsonRemoveInVersion;
+}
+inline const char *binaryPayloadFormat(int ackProtocolVersion)
+{
+    return ackProtocolVersion >= LegacyJsonRemoveInVersion ? StructuredPayloadV2 : HeaderJsonEnvelope;
+}
+} // namespace AckProtocol
 
 struct MessageHeader
 {
@@ -106,6 +136,14 @@ QJsonObject envelopeToJson(const MessageEnvelope &envelope);
 bool envelopeFromJson(const QJsonObject &json, MessageEnvelope *envelope, QString *errorMessage);
 
 QJsonObject makeResultBody(int result, const QString &message);
+QJsonObject makeChunkAckBody(int result,
+                             const QString &message,
+                             const QString &transferId,
+                             int chunkIndex,
+                             quint64 chunkOffset,
+                             int receivedSize,
+                             bool isLastChunk,
+                             bool checksumOk);
 
 } // namespace Protocol
 } // namespace FileAuto

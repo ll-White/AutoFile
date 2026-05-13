@@ -196,5 +196,24 @@ QJsonObject makeResultBody(int result, const QString &message)
     return body;
 }
 
+QJsonObject makeChunkAckBody(int result,
+                             const QString &message,
+                             const QString &transferId,
+                             int chunkIndex,
+                             quint64 chunkOffset,
+                             int receivedSize,
+                             bool isLastChunk,
+                             bool checksumOk)
+{
+    QJsonObject body = makeResultBody(result, message);
+    body.insert(QStringLiteral("transfer_id"), transferId);
+    body.insert(QStringLiteral("chunk_index"), chunkIndex);
+    body.insert(QStringLiteral("chunk_offset"), QString::number(chunkOffset));
+    body.insert(QStringLiteral("received_size"), receivedSize);
+    body.insert(QStringLiteral("is_last_chunk"), isLastChunk);
+    body.insert(QStringLiteral("chunk_checksum_ok"), checksumOk);
+    return body;
+}
+
 } // namespace Protocol
 } // namespace FileAuto

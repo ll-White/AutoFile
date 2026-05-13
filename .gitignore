@@ -39,6 +39,7 @@ phase*-cache*.txt
 phase10-resume*.txt
 *.received.txt
 stop.flag
+.codex-auto-last-message.md
 
 # Local database/cache/temp files
 *.db
