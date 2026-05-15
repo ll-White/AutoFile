@@ -366,6 +366,47 @@ void FaTcpServer::slotJsonLineReceived(FaClientConnection *connection, const QBy
                                  m_pTransferTaskService->lastError());
         }
         return;
+    } else if (envelope.header.cmd == QString::fromLatin1(Protocol::Command::TransferCancelReq)) {
+        FaTransferTaskService::TransferInfo transferInfo;
+        handled = m_pTransferTaskService->handleCancel(envelope, connection->nodeId(), &response, &transferInfo);
+        if (response.body.value(QStringLiteral("result")).toInt() == Protocol::ErrorCode::Success) {
+            const QString otherNodeId = (transferInfo.sourceNodeId == connection->nodeId())
+                ? transferInfo.targetNodeId : transferInfo.sourceNodeId;
+            FaClientConnection *otherConnection = m_mapNodeConnections.value(otherNodeId, nullptr);
+            if (otherConnection) {
+                QJsonArray relayPath;
+                relayPath.append(transferInfo.sourceNodeId);
+                relayPath.append(QStringLiteral("cloud"));
+                relayPath.append(transferInfo.targetNodeId);
+
+                QJsonObject transfer;
+                transfer.insert(QStringLiteral("transfer_id"), transferInfo.transferId);
+                transfer.insert(QStringLiteral("transfer_mode"), transferInfo.transferMode);
+                transfer.insert(QStringLiteral("direction"), transferInfo.direction);
+                transfer.insert(QStringLiteral("source_node_id"), transferInfo.sourceNodeId);
+                transfer.insert(QStringLiteral("target_node_id"), transferInfo.targetNodeId);
+                transfer.insert(QStringLiteral("relay_path"), relayPath);
+                transfer.insert(QStringLiteral("task_status"), QStringLiteral("CANCELED"));
+                transfer.insert(QStringLiteral("file_name"), transferInfo.fileName);
+                transfer.insert(QStringLiteral("source_path"), transferInfo.sourcePath);
+                transfer.insert(QStringLiteral("target_path"), transferInfo.targetPath);
+                transfer.insert(QStringLiteral("file_size"), QString::number(transferInfo.fileSize));
+                transfer.insert(QStringLiteral("chunk_size"), transferInfo.chunkSize);
+                transfer.insert(QStringLiteral("failed_reason"), QStringLiteral("cancelled by peer"));
+
+                Protocol::MessageEnvelope notify;
+                notify.header = Protocol::createHeader(QString::fromLatin1(Protocol::MessageType::Cmd),
+                                                       QString::fromLatin1(Protocol::Command::TransferStatusNotify),
+                                                       QStringLiteral("cloud"),
+                                                       otherNodeId,
+                                                       false);
+                notify.header.sessionId = otherConnection->sessionId();
+                notify.header.routePath = QStringList() << QStringLiteral("cloud") << otherNodeId;
+                notify.body = Protocol::makeResultBody(Protocol::ErrorCode::TransferCancelled, QStringLiteral("transfer cancelled by peer"));
+                notify.body.insert(QStringLiteral("transfer"), transfer);
+                otherConnection->sendJsonLine(Protocol::FaJsonUtil::serializeEnvelopeLine(notify));
+            }
+        }
     } else if (envelope.header.cmd == QString::fromLatin1(Protocol::Command::FileChunk)) {
         FaTransferTaskService::TransferInfo transferInfo;
         if (m_pTransferTaskService->recordChunkSent(envelope, connection->nodeId(), &transferInfo)) {

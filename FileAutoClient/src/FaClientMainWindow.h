@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
@@ -12,13 +12,19 @@ class QPushButton;
 class QSpinBox;
 class QTableWidget;
 class QTextEdit;
+class QGroupBox;
+class QTabWidget;
 
 namespace FileAuto {
 namespace Client {
 
 class FaTcpClient;
+class FaConnectionBar;
+class FaFileBrowserPanel;
+class FaTransferQueueWidget;
+class FaTransferModel;
 
-// FaClientMainWindow：客户端 Qt 主窗口，负责展示连接状态、节点、仓库、浏览结果和传输任务。
+// FaClientMainWindow：客户端 Qt 主窗口，负责连接管理、文件浏览、传输队列、节点管理和日志。
 class FaClientMainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -28,27 +34,29 @@ public:
     explicit FaClientMainWindow(const QStringList &arguments, QWidget *parent = nullptr);
 
 private slots:
-    // 响应连接按钮点击。
+    // 连接按钮点击（由 FaConnectionBar 触发）。
     void slotConnectClicked();
-    // 响应刷新在线节点按钮点击。
+    // 断开按钮点击。
+    void slotDisconnectClicked();
+    // 刷新在线节点按钮点击。
     void slotRefreshNodesClicked();
-    // 响应浏览根目录按钮点击。
+    // 浏览根目录按钮点击。
     void slotBrowseRootsClicked();
-    // 响应选择仓库路径按钮点击。
+    // 选择仓库路径按钮点击。
     void slotChooseRepoPathClicked();
-    // 响应仓库注册按钮点击。
+    // 仓库注册按钮点击。
     void slotRepoRegisterClicked();
-    // 响应仓库列表按钮点击。
+    // 仓库列表按钮点击。
     void slotRepoListClicked();
-    // 响应仓库浏览按钮点击。
+    // 仓库浏览按钮点击。
     void slotRepoBrowseClicked();
-    // 响应仓库禁用按钮点击。
+    // 仓库禁用按钮点击。
     void slotRepoDisableClicked();
-    // 响应选择传输源文件按钮点击。
+    // 选择传输源文件按钮点击。
     void slotChooseTransferSourceClicked();
-    // 响应创建 RELAY 传输按钮点击。
+    // 创建 RELAY 传输按钮点击。
     void slotCreateRelayTransferClicked();
-    // 响应创建 SERVER_CACHE 传输按钮点击。
+    // 创建 SERVER_CACHE 传输按钮点击。
     void slotCreateCacheTransferClicked();
     // 更新窗口连接状态显示。
     void slotStatusChanged(const QString &status);
@@ -66,8 +74,22 @@ private slots:
     void slotRepoListUpdated(const QJsonArray &repos);
     // 刷新仓库浏览结果表格。
     void slotRepoBrowseUpdated(const QJsonArray &entries);
-    // 刷新传输任务表格。
+    // 传输任务状态更新（来自 FaTcpClient）。
     void slotTransferUpdated(const QJsonObject &transfer);
+    // 传输取消请求（来自 FaTransferQueueWidget）。
+    void slotCancelTransferRequested(const QString &transferId);
+    // 文件浏览器上传请求。
+    void slotBrowserUploadRequested(const QStringList &localPaths, const QString &remoteTargetDir,
+                                    const QString &transferMode, int chunkSize);
+    // 文件浏览器下载请求。
+    void slotBrowserDownloadRequested(const QStringList &remotePaths, const QString &localTargetDir,
+                                      const QString &transferMode, int chunkSize);
+    // 文件浏览器目录浏览请求。
+    void slotBrowserBrowseRequested(const QString &targetNodeId, const QString &path);
+    // 传输模型状态变化。
+    void slotTransferModelStateChanged(const QString &transferId);
+    // 重连状态变化。
+    void slotReconnectStateChanged(bool isReconnecting, int countdownSec);
 
 private:
     // 构建主窗口控件和布局。
@@ -82,12 +104,11 @@ private:
     void fillRepoTable(const QJsonArray &repos);
     // 填充目录浏览结果表格。
     void fillBrowseTable(const QJsonArray &entries);
-    // 新增或更新传输任务表格中的一行。
-    void upsertTransferRow(const QJsonObject &transfer);
     // 从界面输入读取仓库 ID。
     quint64 repoIdFromUi() const;
     // 按指定模式创建传输任务。
-    void createTransferWithMode(const QString &transferMode);
+    void createTransferWithMode(const QString &transferMode, const QString &sourcePath,
+                                const QString &targetPath, const QString &targetNodeId, int chunkSize);
     // 读取指定前缀的命令行参数值。
     QString argumentValue(const QString &prefix) const;
     // 读取指定前缀的整数命令行参数。
@@ -103,99 +124,72 @@ private:
     QStringList m_listArguments;
     // 客户端协议对象。
     FaTcpClient *m_pClient = nullptr;
+    // 传输状态模型。
+    FaTransferModel *m_pTransferModel = nullptr;
 
-    // 状态栏文本。
-    QLabel *m_pStatusLabel = nullptr;
-    // 当前会话文本。
-    QLabel *m_pSessionLabel = nullptr;
-    // 服务端地址输入框。
-    QLineEdit *m_pHostEdit = nullptr;
-    // 服务端端口输入框。
-    QSpinBox *m_pPortSpin = nullptr;
-    // 节点 ID 覆盖输入框。
-    QLineEdit *m_pNodeIdEdit = nullptr;
-    // 目标节点 ID 输入框。
-    QLineEdit *m_pTargetNodeEdit = nullptr;
-    // 仓库名称输入框。
-    QLineEdit *m_pRepoNameEdit = nullptr;
-    // 仓库共享路径输入框。
-    QLineEdit *m_pRepoPathEdit = nullptr;
-    // 仓库 ID 输入框。
-    QLineEdit *m_pRepoIdEdit = nullptr;
-    // 仓库浏览路径输入框。
-    QLineEdit *m_pRepoBrowsePathEdit = nullptr;
-    // 传输源路径输入框。
-    QLineEdit *m_pTransferSourcePathEdit = nullptr;
-    // 传输目标路径输入框。
-    QLineEdit *m_pTransferTargetPathEdit = nullptr;
-    // 传输分块大小输入框。
-    QSpinBox *m_pTransferChunkSizeSpin = nullptr;
-    // 是否上报演示子节点。
+    // 连接控制条。
+    FaConnectionBar *m_pConnectionBar = nullptr;
+    // 双栏文件浏览器。
+    FaFileBrowserPanel *m_pFileBrowser = nullptr;
+    // 传输队列。
+    FaTransferQueueWidget *m_pTransferQueue = nullptr;
+
+    // 演示流程控件（折叠到高级选项）。
+    QGroupBox *m_pOptionsBox = nullptr;
     QCheckBox *m_pReportChildrenCheck = nullptr;
-    // 是否启用普通演示传输。
     QCheckBox *m_pDemoTransferCheck = nullptr;
-    // 是否启用 SERVER_CACHE 演示。
     QCheckBox *m_pServerCacheCheck = nullptr;
-    // 是否启用断点续传演示。
     QCheckBox *m_pResumeCheck = nullptr;
-    // 是否启用稀疏续传演示。
     QCheckBox *m_pSparseResumeCheck = nullptr;
-    // 是否启用断线重连续传演示。
     QCheckBox *m_pReconnectResumeCheck = nullptr;
-    // 是否启用 ACK 重试演示。
     QCheckBox *m_pRetryCheck = nullptr;
-    // 是否启用 ACK 超限失败演示。
     QCheckBox *m_pRetryFailCheck = nullptr;
-    // 是否启用 SERVER_CACHE 下载重试演示。
     QCheckBox *m_pCacheRetryCheck = nullptr;
-    // 是否启用 SERVER_CACHE 上传重试演示。
     QCheckBox *m_pCacheUploadRetryCheck = nullptr;
-    // 连接按钮。
-    QPushButton *m_pConnectButton = nullptr;
-    // 刷新在线节点按钮。
+
+    // 节点相关控件。
     QPushButton *m_pRefreshNodesButton = nullptr;
-    // 浏览根目录按钮。
     QPushButton *m_pBrowseRootsButton = nullptr;
-    // 选择仓库路径按钮。
-    QPushButton *m_pChooseRepoPathButton = nullptr;
-    // 仓库注册按钮。
-    QPushButton *m_pRepoRegisterButton = nullptr;
-    // 仓库列表按钮。
-    QPushButton *m_pRepoListButton = nullptr;
-    // 仓库浏览按钮。
-    QPushButton *m_pRepoBrowseButton = nullptr;
-    // 仓库禁用按钮。
-    QPushButton *m_pRepoDisableButton = nullptr;
-    // 选择传输源文件按钮。
-    QPushButton *m_pChooseTransferSourceButton = nullptr;
-    // 创建 RELAY 传输按钮。
-    QPushButton *m_pCreateRelayTransferButton = nullptr;
-    // 创建 SERVER_CACHE 传输按钮。
-    QPushButton *m_pCreateCacheTransferButton = nullptr;
-    // 在线节点表格。
     QTableWidget *m_pOnlineNodeTable = nullptr;
-    // 节点树表格。
     QTableWidget *m_pNodeTreeTable = nullptr;
-    // 仓库列表表格。
+
+    // 仓库相关控件。
+    QLineEdit *m_pRepoNameEdit = nullptr;
+    QLineEdit *m_pRepoPathEdit = nullptr;
+    QLineEdit *m_pRepoIdEdit = nullptr;
+    QLineEdit *m_pRepoBrowsePathEdit = nullptr;
+    QPushButton *m_pChooseRepoPathButton = nullptr;
+    QPushButton *m_pRepoRegisterButton = nullptr;
+    QPushButton *m_pRepoListButton = nullptr;
+    QPushButton *m_pRepoBrowseButton = nullptr;
+    QPushButton *m_pRepoDisableButton = nullptr;
     QTableWidget *m_pRepoTable = nullptr;
-    // 目录浏览结果表格。
     QTableWidget *m_pBrowseTable = nullptr;
-    // 传输任务表格。
-    QTableWidget *m_pTransferTable = nullptr;
+
+    // 传输相关控件（保留旧表格用于手动创建任务）。
+    QLineEdit *m_pTransferSourcePathEdit = nullptr;
+    QLineEdit *m_pTransferTargetPathEdit = nullptr;
+    QSpinBox *m_pTransferChunkSizeSpin = nullptr;
+    QPushButton *m_pChooseTransferSourceButton = nullptr;
+    QPushButton *m_pCreateRelayTransferButton = nullptr;
+    QPushButton *m_pCreateCacheTransferButton = nullptr;
+
     // 日志文本框。
     QTextEdit *m_pLogEdit = nullptr;
-    // 自动传输动作是否已发送。
+
+    // 标签页。
+    QTabWidget *m_pTabs = nullptr;
+
+    // 自动操作标记。
     bool m_bAutoTransferSent = false;
-    // 自动仓库注册动作是否已发送。
     bool m_bAutoRepoRegisterSent = false;
-    // 自动仓库列表动作是否已发送。
     bool m_bAutoRepoListSent = false;
-    // 自动仓库浏览动作是否已发送。
     bool m_bAutoRepoBrowseSent = false;
-    // 自动仓库下载动作是否已发送。
     bool m_bAutoRepoDownloadSent = false;
-    // 自动目录浏览动作是否已发送。
     bool m_bAutoBrowseListSent = false;
+
+    // 是否已连接（用于断开按钮切换）。
+    bool m_bConnected = false;
 };
 
 } // 命名空间 Client

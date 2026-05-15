@@ -101,6 +101,10 @@ const char ServerCacheDownloadReq[] = "SERVER_CACHE_DOWNLOAD_REQ";
 const char ServerCacheDownloadChunk[] = "SERVER_CACHE_DOWNLOAD_CHUNK";
 // SERVER_CACHE 下载 ACK。
 const char ServerCacheDownloadAck[] = "SERVER_CACHE_DOWNLOAD_ACK";
+// 传输任务取消请求。
+const char TransferCancelReq[] = "TRANSFER_CANCEL_REQ";
+// 传输任务取消响应。
+const char TransferCancelRsp[] = "TRANSFER_CANCEL_RSP";
 // 未知命令占位。
 const char Unknown[] = "UNKNOWN";
 } // 命名空间 Command
@@ -139,6 +143,8 @@ const int TransferStateInvalid = 1302;
 const int ChunkMismatch = 1305;
 // 传输超时。
 const int TransferTimeout = 1306;
+// 传输被用户取消。
+const int TransferCancelled = 1307;
 } // 命名空间 ErrorCode
 
 // 节点上报的协议能力名称。

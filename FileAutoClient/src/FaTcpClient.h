@@ -87,6 +87,10 @@ public slots:
                             const QString &targetPath,
                             const QString &transferMode,
                             int chunkSize);
+    // 手动断开连接（停止重连定时器）。
+    void slotDisconnect();
+    // 请求取消传输任务。
+    void requestCancelTransfer(const QString &transferId);
 
 signals:
     // 连接状态或业务状态变化。
@@ -107,6 +111,8 @@ signals:
     void sigRepoBrowseUpdated(const QJsonArray &entries);
     // 传输任务状态更新。
     void sigTransferUpdated(const QJsonObject &transfer);
+    // 重连状态变化（是否正在重连、倒计时秒数）。
+    void sigReconnectState(bool isReconnecting, int countdownSec);
 
 private slots:
     // 发起或重试连接服务端。
@@ -149,6 +155,8 @@ private slots:
                                    const QString &transferMode,
                                    int chunkSize,
                                    bool allowDuplicate);
+    // 重连倒计时滴答。
+    void slotReconnectCountdown();
 
 private:
     // TransferRuntime：客户端本地传输运行态，用于续传、ACK 统计和分块发送。
@@ -286,6 +294,8 @@ private:
     QTcpSocket m_tcpSocket;
     // 断线重连定时器。
     QTimer m_timerReconnect;
+    // 重连倒计时定时器（每秒发射重连状态）。
+    QTimer m_timerReconnectCountdown;
     // 心跳定时器。
     QTimer m_timerHeartbeat;
     // 尚未解析完成的网络接收缓冲。
@@ -346,6 +356,8 @@ private:
     QSet<QString> m_setRetryDemoDroppedAcks;
     // 断线重连续传演示中等待恢复的传输 ID 集合。
     QSet<QString> m_setReconnectResumePendingTransfers;
+    // 重连倒计时剩余秒数。
+    int m_nReconnectCountdown = 3;
 };
 
 } // 命名空间 Client

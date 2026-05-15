@@ -4,6 +4,18 @@ add_executable(FileAutoClient
     src/FaClientMainWindow.h
     src/FaTcpClient.cpp
     src/FaTcpClient.h
+    src/FaTransferModel.cpp
+    src/FaTransferModel.h
+    src/FaConnectionBar.cpp
+    src/FaConnectionBar.h
+    src/FaFileListView.cpp
+    src/FaFileListView.h
+    src/FaFileBrowserPanel.cpp
+    src/FaFileBrowserPanel.h
+    src/FaTransferItemWidget.cpp
+    src/FaTransferItemWidget.h
+    src/FaTransferQueueWidget.cpp
+    src/FaTransferQueueWidget.h
 )
 
 file(MAKE_DIRECTORY

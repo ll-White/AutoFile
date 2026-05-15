@@ -1327,6 +1327,63 @@ bool FaTransferTaskService::failExceededServerCacheUploadRetries(int timeoutSeco
     return true;
 }
 
+bool FaTransferTaskService::handleCancel(const Protocol::MessageEnvelope &request,
+                                         const QString &boundNodeId,
+                                         Protocol::MessageEnvelope *response,
+                                         TransferInfo *transferInfo)
+{
+    const QString transferId = request.body.value(QStringLiteral("transfer_id")).toString();
+    TransferInfo loaded;
+    if (!loadTransfer(transferId, &loaded)) {
+        *response = makeErrorResponse(request,
+                                      QString::fromLatin1(Protocol::Command::TransferCancelRsp),
+                                      Protocol::ErrorCode::TransferNotFound,
+                                      QStringLiteral("transfer not found"));
+        return true;
+    }
+
+    if (loaded.sourceNodeId != boundNodeId && loaded.targetNodeId != boundNodeId) {
+        *response = makeErrorResponse(request,
+                                      QString::fromLatin1(Protocol::Command::TransferCancelRsp),
+                                      Protocol::ErrorCode::InvalidSession,
+                                      QStringLiteral("node is not part of transfer"));
+        return true;
+    }
+
+    if (loaded.taskStatus == QStringLiteral("FINISHED") ||
+        loaded.taskStatus == QStringLiteral("CANCELED") ||
+        loaded.taskStatus == QStringLiteral("EXPIRED")) {
+        *response = makeErrorResponse(request,
+                                      QString::fromLatin1(Protocol::Command::TransferCancelRsp),
+                                      Protocol::ErrorCode::TransferStateInvalid,
+                                      QStringLiteral("transfer already in terminal state: %1").arg(loaded.taskStatus));
+        return true;
+    }
+
+    if (!updateTransferStatus(loaded.transferId, QStringLiteral("CANCELED"), QStringLiteral("cancelled by user"))) {
+        *response = makeErrorResponse(request,
+                                      QString::fromLatin1(Protocol::Command::TransferCancelRsp),
+                                      Protocol::ErrorCode::InternalError,
+                                      m_strLastError);
+        return true;
+    }
+
+    if (loaded.transferMode == QStringLiteral("SERVER_CACHE")) {
+        updateServerCacheFileStatus(loaded.transferId, QStringLiteral("CANCELED"));
+    }
+
+    loaded.taskStatus = QStringLiteral("CANCELED");
+    loaded.failedReason = QStringLiteral("cancelled by user");
+    if (transferInfo) {
+        *transferInfo = loaded;
+    }
+
+    QJsonObject body = Protocol::makeResultBody(Protocol::ErrorCode::Success, QStringLiteral("cancelled"));
+    body.insert(QStringLiteral("transfer"), transferToJson(loaded));
+    *response = makeResponse(request, QString::fromLatin1(Protocol::Command::TransferCancelRsp), body);
+    return true;
+}
+
 bool FaTransferTaskService::insertServerCacheFile(const TransferInfo &transferInfo)
 {
     QSqlQuery query(m_db);

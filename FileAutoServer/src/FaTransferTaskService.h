@@ -182,6 +182,12 @@ public:
                                       const QString &boundNodeId,
                                       TransferInfo *transferInfo);
 
+    // 处理传输取消请求，标记为 CANCELLED 并通知相关节点。
+    bool handleCancel(const Protocol::MessageEnvelope &request,
+                      const QString &boundNodeId,
+                      Protocol::MessageEnvelope *response,
+                      TransferInfo *transferInfo);
+
     // 根据创建请求生成目标节点的接受请求。
     Protocol::MessageEnvelope makeAcceptRequest(const Protocol::MessageEnvelope &createRequest,
                                                 const TransferInfo &transferInfo) const;

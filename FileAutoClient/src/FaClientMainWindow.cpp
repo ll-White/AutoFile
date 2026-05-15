@@ -1,6 +1,10 @@
-﻿#include "FaClientMainWindow.h"
+#include "FaClientMainWindow.h"
 
+#include "FaConnectionBar.h"
+#include "FaFileBrowserPanel.h"
 #include "FaTcpClient.h"
+#include "FaTransferModel.h"
+#include "FaTransferQueueWidget.h"
 #include "log/FaLogger.h"
 
 #include <QtCore/QDateTime>
@@ -11,7 +15,6 @@
 #include <QtCore/QVariant>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QFileDialog>
-#include <QtWidgets/QFormLayout>
 #include <QtWidgets/QGridLayout>
 #include <QtWidgets/QGroupBox>
 #include <QtWidgets/QHeaderView>
@@ -92,6 +95,7 @@ FaClientMainWindow::FaClientMainWindow(const QStringList &arguments, QWidget *pa
     : QMainWindow(parent)
     , m_listArguments(arguments)
     , m_pClient(new FaTcpClient(this))
+    , m_pTransferModel(new FaTransferModel(this))
 {
     FaLogger::info(QStringLiteral("client arguments: %1").arg(redactedArguments(m_listArguments).join(QStringLiteral(" | "))));
     buildUi();
@@ -104,58 +108,32 @@ FaClientMainWindow::FaClientMainWindow(const QStringList &arguments, QWidget *pa
 void FaClientMainWindow::buildUi()
 {
     setWindowTitle(QStringLiteral("FileAuto Client"));
-    resize(1120, 720);
+    resize(1200, 800);
 
     QWidget *central = new QWidget(this);
     QVBoxLayout *rootLayout = new QVBoxLayout(central);
+    rootLayout->setContentsMargins(4, 4, 4, 4);
+    rootLayout->setSpacing(4);
 
-    QGroupBox *connectionBox = new QGroupBox(QStringLiteral("连接"), central);
-    QGridLayout *connectionLayout = new QGridLayout(connectionBox);
+    // 顶部连接控制条
+    m_pConnectionBar = new FaConnectionBar(central);
+    rootLayout->addWidget(m_pConnectionBar);
 
-    m_pHostEdit = new QLineEdit(argumentValue(QStringLiteral("--host=")).isEmpty()
-                                   ? (m_listArguments.size() >= 2 ? m_listArguments.at(1) : QStringLiteral("127.0.0.1"))
-                                   : argumentValue(QStringLiteral("--host=")),
-                               connectionBox);
-    m_pPortSpin = new QSpinBox(connectionBox);
-    m_pPortSpin->setRange(1, 65535);
-    bool portOk = false;
-    const int optionPort = argumentValue(QStringLiteral("--port=")).toInt(&portOk);
-    if (portOk && optionPort > 0 && optionPort <= 65535) {
-        m_pPortSpin->setValue(optionPort);
-    } else {
-        const int positionalPort = m_listArguments.size() >= 3 ? m_listArguments.at(2).toInt(&portOk) : 0;
-        m_pPortSpin->setValue(portOk ? positionalPort : 29300);
-    }
-    m_pNodeIdEdit = new QLineEdit(argumentValue(QStringLiteral("--node-id=")), connectionBox);
-    m_pTargetNodeEdit = new QLineEdit(argumentValue(QStringLiteral("--target-node=")), connectionBox);
-    m_pConnectButton = new QPushButton(QStringLiteral("连接"), connectionBox);
-    m_pStatusLabel = new QLabel(QStringLiteral("未连接"), connectionBox);
-    m_pSessionLabel = new QLabel(QStringLiteral("session: -"), connectionBox);
-
-    connectionLayout->addWidget(new QLabel(QStringLiteral("地址"), connectionBox), 0, 0);
-    connectionLayout->addWidget(m_pHostEdit, 0, 1);
-    connectionLayout->addWidget(new QLabel(QStringLiteral("端口"), connectionBox), 0, 2);
-    connectionLayout->addWidget(m_pPortSpin, 0, 3);
-    connectionLayout->addWidget(new QLabel(QStringLiteral("节点"), connectionBox), 1, 0);
-    connectionLayout->addWidget(m_pNodeIdEdit, 1, 1);
-    connectionLayout->addWidget(new QLabel(QStringLiteral("目标"), connectionBox), 1, 2);
-    connectionLayout->addWidget(m_pTargetNodeEdit, 1, 3);
-    connectionLayout->addWidget(m_pConnectButton, 0, 4, 2, 1);
-    connectionLayout->addWidget(m_pStatusLabel, 0, 5);
-    connectionLayout->addWidget(m_pSessionLabel, 1, 5);
-
-    QGroupBox *optionsBox = new QGroupBox(QStringLiteral("演示流程"), central);
-    QGridLayout *optionsLayout = new QGridLayout(optionsBox);
-    m_pReportChildrenCheck = new QCheckBox(QStringLiteral("子节点"), optionsBox);
-    m_pDemoTransferCheck = new QCheckBox(QStringLiteral("RELAY 传输"), optionsBox);
-    m_pServerCacheCheck = new QCheckBox(QStringLiteral("SERVER_CACHE"), optionsBox);
-    m_pResumeCheck = new QCheckBox(QStringLiteral("断点续传"), optionsBox);
-    m_pSparseResumeCheck = new QCheckBox(QStringLiteral("稀疏恢复"), optionsBox);
-    m_pReconnectResumeCheck = new QCheckBox(QStringLiteral("重连恢复"), optionsBox);
-    m_pRetryCheck = new QCheckBox(QStringLiteral("ACK 重试"), optionsBox);
-    m_pRetryFailCheck = new QCheckBox(QStringLiteral("重试失败"), optionsBox);
-    m_pCacheRetryCheck = new QCheckBox(QStringLiteral("缓存下载重试"), optionsBox);
-    m_pCacheUploadRetryCheck = new QCheckBox(QStringLiteral("缓存上传重试"), optionsBox);
+    // 演示流程（折叠到高级选项）
+    m_pOptionsBox = new QGroupBox(QStringLiteral("高级选项（演示流程）"), central);
+    m_pOptionsBox->setCheckable(true);
+    m_pOptionsBox->setChecked(false);
+    auto *optionsLayout = new QGridLayout(m_pOptionsBox);
+    m_pReportChildrenCheck = new QCheckBox(QStringLiteral("子节点"), m_pOptionsBox);
+    m_pDemoTransferCheck = new QCheckBox(QStringLiteral("RELAY 传输"), m_pOptionsBox);
+    m_pServerCacheCheck = new QCheckBox(QStringLiteral("SERVER_CACHE"), m_pOptionsBox);
+    m_pResumeCheck = new QCheckBox(QStringLiteral("断点续传"), m_pOptionsBox);
+    m_pSparseResumeCheck = new QCheckBox(QStringLiteral("稀疏恢复"), m_pOptionsBox);
+    m_pReconnectResumeCheck = new QCheckBox(QStringLiteral("重连恢复"), m_pOptionsBox);
+    m_pRetryCheck = new QCheckBox(QStringLiteral("ACK 重试"), m_pOptionsBox);
+    m_pRetryFailCheck = new QCheckBox(QStringLiteral("重试失败"), m_pOptionsBox);
+    m_pCacheRetryCheck = new QCheckBox(QStringLiteral("缓存下载重试"), m_pOptionsBox);
+    m_pCacheUploadRetryCheck = new QCheckBox(QStringLiteral("缓存上传重试"), m_pOptionsBox);
 
     m_pReportChildrenCheck->setChecked(hasArgument(QStringLiteral("--demo-children")));
     m_pDemoTransferCheck->setChecked(!hasArgument(QStringLiteral("--no-demo-transfer")));
@@ -178,10 +156,47 @@ void FaClientMainWindow::buildUi()
     optionsLayout->addWidget(m_pRetryFailCheck, 1, 3);
     optionsLayout->addWidget(m_pCacheRetryCheck, 1, 4);
     optionsLayout->addWidget(m_pCacheUploadRetryCheck, 2, 0);
+    rootLayout->addWidget(m_pOptionsBox);
 
-    QTabWidget *tabs = new QTabWidget(central);
+    // 主标签页
+    m_pTabs = new QTabWidget(central);
 
-    QWidget *nodesPage = new QWidget(tabs);
+    // Tab 1: 文件传输（双栏浏览器）
+    m_pFileBrowser = new FaFileBrowserPanel(m_pTabs);
+    m_pTabs->addTab(m_pFileBrowser, QStringLiteral("文件传输"));
+
+    // Tab 2: 传输队列
+    QWidget *queuePage = new QWidget(m_pTabs);
+    auto *queueLayout = new QVBoxLayout(queuePage);
+    queueLayout->setContentsMargins(4, 4, 4, 4);
+    // 手动创建传输工具栏
+    auto *manualToolbar = new QHBoxLayout;
+    m_pTransferSourcePathEdit = new QLineEdit(queuePage);
+    m_pTransferSourcePathEdit->setText(QDir::toNativeSeparators(argumentValue(QStringLiteral("--transfer-source="))));
+    m_pTransferTargetPathEdit = new QLineEdit(queuePage);
+    m_pTransferTargetPathEdit->setText(QDir::toNativeSeparators(argumentValue(QStringLiteral("--transfer-target-path="))));
+    m_pTransferChunkSizeSpin = new QSpinBox(queuePage);
+    m_pTransferChunkSizeSpin->setRange(1024, 16 * 1024 * 1024);
+    m_pTransferChunkSizeSpin->setSingleStep(1024);
+    m_pTransferChunkSizeSpin->setValue(argumentIntValue(QStringLiteral("--transfer-chunk-size="), 1024 * 1024));
+    m_pChooseTransferSourceButton = new QPushButton(QStringLiteral("选择文件"), queuePage);
+    m_pCreateRelayTransferButton = new QPushButton(QStringLiteral("创建 RELAY"), queuePage);
+    m_pCreateCacheTransferButton = new QPushButton(QStringLiteral("创建 CACHE"), queuePage);
+    manualToolbar->addWidget(new QLabel(QStringLiteral("源文件:"), queuePage));
+    manualToolbar->addWidget(m_pTransferSourcePathEdit, 1);
+    manualToolbar->addWidget(m_pChooseTransferSourceButton);
+    manualToolbar->addWidget(new QLabel(QStringLiteral("目标:"), queuePage));
+    manualToolbar->addWidget(m_pTransferTargetPathEdit, 1);
+    manualToolbar->addWidget(m_pChooseTransferSourceButton);
+    manualToolbar->addWidget(m_pCreateRelayTransferButton);
+    manualToolbar->addWidget(m_pCreateCacheTransferButton);
+    m_pTransferQueue = new FaTransferQueueWidget(queuePage);
+    queueLayout->addLayout(manualToolbar);
+    queueLayout->addWidget(m_pTransferQueue);
+    m_pTabs->addTab(queuePage, QStringLiteral("传输队列"));
+
+    // Tab 3: 节点
+    QWidget *nodesPage = new QWidget(m_pTabs);
     QWidget *nodeToolbar = new QWidget(nodesPage);
     QHBoxLayout *nodeToolbarLayout = new QHBoxLayout(nodeToolbar);
     nodeToolbarLayout->setContentsMargins(0, 0, 0, 0);
@@ -198,9 +213,10 @@ void FaClientMainWindow::buildUi()
     QVBoxLayout *nodesLayout = new QVBoxLayout(nodesPage);
     nodesLayout->addWidget(nodeToolbar);
     nodesLayout->addWidget(nodeSplitter);
-    tabs->addTab(nodesPage, QStringLiteral("节点"));
+    m_pTabs->addTab(nodesPage, QStringLiteral("节点"));
 
-    QWidget *reposPage = new QWidget(tabs);
+    // Tab 4: 仓库/浏览
+    QWidget *reposPage = new QWidget(m_pTabs);
     QWidget *repoToolbar = new QWidget(reposPage);
     QGridLayout *repoToolbarLayout = new QGridLayout(repoToolbar);
     repoToolbarLayout->setContentsMargins(0, 0, 0, 0);
@@ -234,50 +250,19 @@ void FaClientMainWindow::buildUi()
     QVBoxLayout *reposLayout = new QVBoxLayout(reposPage);
     reposLayout->addWidget(repoToolbar);
     reposLayout->addWidget(repoSplitter);
-    tabs->addTab(reposPage, QStringLiteral("仓库/浏览"));
+    m_pTabs->addTab(reposPage, QStringLiteral("仓库/浏览"));
 
-    QWidget *transfersPage = new QWidget(tabs);
-    QWidget *transferToolbar = new QWidget(transfersPage);
-    QGridLayout *transferToolbarLayout = new QGridLayout(transferToolbar);
-    transferToolbarLayout->setContentsMargins(0, 0, 0, 0);
-    m_pTransferSourcePathEdit = new QLineEdit(transferToolbar);
-    m_pTransferSourcePathEdit->setText(QDir::toNativeSeparators(argumentValue(QStringLiteral("--transfer-source="))));
-    m_pTransferTargetPathEdit = new QLineEdit(transferToolbar);
-    m_pTransferTargetPathEdit->setText(QDir::toNativeSeparators(argumentValue(QStringLiteral("--transfer-target-path="))));
-    m_pTransferChunkSizeSpin = new QSpinBox(transferToolbar);
-    m_pTransferChunkSizeSpin->setRange(1024, 16 * 1024 * 1024);
-    m_pTransferChunkSizeSpin->setSingleStep(1024);
-    m_pTransferChunkSizeSpin->setValue(argumentIntValue(QStringLiteral("--transfer-chunk-size="), 1024 * 1024));
-    m_pChooseTransferSourceButton = new QPushButton(QStringLiteral("选择文件"), transferToolbar);
-    m_pCreateRelayTransferButton = new QPushButton(QStringLiteral("创建 RELAY 任务"), transferToolbar);
-    m_pCreateCacheTransferButton = new QPushButton(QStringLiteral("创建 SERVER_CACHE 任务"), transferToolbar);
-    transferToolbarLayout->addWidget(new QLabel(QStringLiteral("源文件"), transferToolbar), 0, 0);
-    transferToolbarLayout->addWidget(m_pTransferSourcePathEdit, 0, 1);
-    transferToolbarLayout->addWidget(m_pChooseTransferSourceButton, 0, 2);
-    transferToolbarLayout->addWidget(new QLabel(QStringLiteral("目标路径"), transferToolbar), 1, 0);
-    transferToolbarLayout->addWidget(m_pTransferTargetPathEdit, 1, 1, 1, 2);
-    transferToolbarLayout->addWidget(new QLabel(QStringLiteral("分块"), transferToolbar), 0, 3);
-    transferToolbarLayout->addWidget(m_pTransferChunkSizeSpin, 0, 4);
-    transferToolbarLayout->addWidget(m_pCreateRelayTransferButton, 1, 3);
-    transferToolbarLayout->addWidget(m_pCreateCacheTransferButton, 1, 4);
-    transferToolbarLayout->setColumnStretch(1, 1);
-    m_pTransferTable = new QTableWidget(transfersPage);
-    setHeaders(m_pTransferTable, QStringList() << QStringLiteral("传输 ID") << QStringLiteral("模式") << QStringLiteral("源") << QStringLiteral("目标") << QStringLiteral("状态") << QStringLiteral("文件") << QStringLiteral("大小"));
-    QVBoxLayout *transfersLayout = new QVBoxLayout(transfersPage);
-    transfersLayout->addWidget(transferToolbar);
-    transfersLayout->addWidget(m_pTransferTable);
-    tabs->addTab(transfersPage, QStringLiteral("传输"));
-
-    m_pLogEdit = new QTextEdit(tabs);
+    // Tab 5: 日志
+    m_pLogEdit = new QTextEdit(m_pTabs);
     m_pLogEdit->setReadOnly(true);
-    tabs->addTab(m_pLogEdit, QStringLiteral("日志"));
+    m_pTabs->addTab(m_pLogEdit, QStringLiteral("日志"));
 
-    rootLayout->addWidget(connectionBox);
-    rootLayout->addWidget(optionsBox);
-    rootLayout->addWidget(tabs, 1);
+    rootLayout->addWidget(m_pTabs, 1);
     setCentralWidget(central);
 
-    connect(m_pConnectButton, &QPushButton::clicked, this, &FaClientMainWindow::slotConnectClicked);
+    // 按钮信号连接
+    connect(m_pConnectionBar, &FaConnectionBar::sigConnectClicked, this, &FaClientMainWindow::slotConnectClicked);
+    connect(m_pConnectionBar, &FaConnectionBar::sigDisconnectClicked, this, &FaClientMainWindow::slotDisconnectClicked);
     connect(m_pRefreshNodesButton, &QPushButton::clicked, this, &FaClientMainWindow::slotRefreshNodesClicked);
     connect(m_pBrowseRootsButton, &QPushButton::clicked, this, &FaClientMainWindow::slotBrowseRootsClicked);
     connect(m_pChooseRepoPathButton, &QPushButton::clicked, this, &FaClientMainWindow::slotChooseRepoPathClicked);
@@ -301,16 +286,35 @@ void FaClientMainWindow::connectClientSignals()
     connect(m_pClient, &FaTcpClient::sigRepoListUpdated, this, &FaClientMainWindow::slotRepoListUpdated);
     connect(m_pClient, &FaTcpClient::sigRepoBrowseUpdated, this, &FaClientMainWindow::slotRepoBrowseUpdated);
     connect(m_pClient, &FaTcpClient::sigTransferUpdated, this, &FaClientMainWindow::slotTransferUpdated);
+    connect(m_pClient, &FaTcpClient::sigReconnectState, this, &FaClientMainWindow::slotReconnectStateChanged);
+
+    // 文件浏览器信号
+    connect(m_pFileBrowser, &FaFileBrowserPanel::sigUploadRequested,
+            this, &FaClientMainWindow::slotBrowserUploadRequested);
+    connect(m_pFileBrowser, &FaFileBrowserPanel::sigDownloadRequested,
+            this, &FaClientMainWindow::slotBrowserDownloadRequested);
+    connect(m_pFileBrowser, &FaFileBrowserPanel::sigBrowseRequested,
+            this, &FaClientMainWindow::slotBrowserBrowseRequested);
+
+    // 传输队列信号
+    connect(m_pTransferQueue, &FaTransferQueueWidget::sigCancelTransfer,
+            this, &FaClientMainWindow::slotCancelTransferRequested);
+
+    // 传输模型信号
+    connect(m_pTransferModel, &FaTransferModel::sigTransferStateChanged,
+            this, &FaClientMainWindow::slotTransferModelStateChanged);
 }
 
 void FaClientMainWindow::slotConnectClicked()
 {
+    m_bConnected = true;
+    m_pConnectionBar->setConnectionState(QStringLiteral("正在连接..."));
     setConnectionInputsEnabled(false);
-    m_pClient->start(m_pHostEdit->text(),
-                    static_cast<quint16>(m_pPortSpin->value()),
+    m_pClient->start(m_pConnectionBar->host(),
+                    m_pConnectionBar->port(),
                     m_pReportChildrenCheck->isChecked(),
-                    m_pNodeIdEdit->text(),
-                    m_pTargetNodeEdit->text(),
+                    m_pConnectionBar->nodeId(),
+                    m_pConnectionBar->targetNodeId(),
                     m_pDemoTransferCheck->isChecked(),
                     m_pServerCacheCheck->isChecked(),
                     m_pResumeCheck->isChecked(),
@@ -325,6 +329,13 @@ void FaClientMainWindow::slotConnectClicked()
                     argumentValue(QStringLiteral("--capabilities=")));
 }
 
+void FaClientMainWindow::slotDisconnectClicked()
+{
+    m_bConnected = false;
+    m_pClient->slotDisconnect();
+    setConnectionInputsEnabled(true);
+}
+
 void FaClientMainWindow::slotRefreshNodesClicked()
 {
     m_pClient->requestOnlineNodes();
@@ -333,7 +344,9 @@ void FaClientMainWindow::slotRefreshNodesClicked()
 
 void FaClientMainWindow::slotBrowseRootsClicked()
 {
-    const QString target = m_pTargetNodeEdit->text().isEmpty() ? m_pNodeIdEdit->text() : m_pTargetNodeEdit->text();
+    const QString target = m_pConnectionBar->targetNodeId().isEmpty()
+        ? m_pConnectionBar->nodeId()
+        : m_pConnectionBar->targetNodeId();
     m_pClient->requestBrowseRoots(target);
 }
 
@@ -388,17 +401,32 @@ void FaClientMainWindow::slotChooseTransferSourceClicked()
 
 void FaClientMainWindow::slotCreateRelayTransferClicked()
 {
-    createTransferWithMode(QStringLiteral("RELAY"));
+    createTransferWithMode(QStringLiteral("RELAY"),
+                          m_pTransferSourcePathEdit->text().trimmed(),
+                          m_pTransferTargetPathEdit->text().trimmed(),
+                          m_pConnectionBar->targetNodeId().trimmed(),
+                          m_pTransferChunkSizeSpin->value());
 }
 
 void FaClientMainWindow::slotCreateCacheTransferClicked()
 {
-    createTransferWithMode(QStringLiteral("SERVER_CACHE"));
+    createTransferWithMode(QStringLiteral("SERVER_CACHE"),
+                          m_pTransferSourcePathEdit->text().trimmed(),
+                          m_pTransferTargetPathEdit->text().trimmed(),
+                          m_pConnectionBar->targetNodeId().trimmed(),
+                          m_pTransferChunkSizeSpin->value());
 }
 
 void FaClientMainWindow::slotStatusChanged(const QString &status)
 {
-    m_pStatusLabel->setText(status);
+    m_pConnectionBar->setConnectionState(status);
+
+    const bool isConnected = status.contains(QStringLiteral("已注册")) ||
+                             status.contains(QStringLiteral("已连接"));
+    if (isConnected != m_bConnected) {
+        m_bConnected = isConnected;
+        setConnectionInputsEnabled(!m_bConnected);
+    }
 }
 
 void FaClientMainWindow::slotLogMessage(const QString &message)
@@ -410,8 +438,8 @@ void FaClientMainWindow::slotLogMessage(const QString &message)
 
 void FaClientMainWindow::slotRegistered(const QString &nodeId, const QString &sessionId)
 {
-    m_pNodeIdEdit->setText(nodeId);
-    m_pSessionLabel->setText(QStringLiteral("session: %1").arg(sessionId));
+    m_pConnectionBar->setSessionInfo(sessionId);
+    m_pFileBrowser->setTargetNodeId(nodeId);
     scheduleAutoBrowseActions();
     scheduleAutoRepoActions();
     if (hasArgument(QStringLiteral("--auto-transfer")) && !m_bAutoTransferSent) {
@@ -423,7 +451,11 @@ void FaClientMainWindow::slotRegistered(const QString &nodeId, const QString &se
                            .arg(mode, m_pTransferSourcePathEdit->text(), m_pTransferTargetPathEdit->text()));
         QTimer::singleShot(argumentIntValue(QStringLiteral("--auto-transfer-delay-ms="), 1000), this, [this, mode]() {
             FaLogger::info(QStringLiteral("auto transfer creating mode=%1").arg(mode));
-            createTransferWithMode(mode);
+            createTransferWithMode(mode,
+                                   m_pTransferSourcePathEdit->text().trimmed(),
+                                   m_pTransferTargetPathEdit->text().trimmed(),
+                                   m_pConnectionBar->targetNodeId().trimmed(),
+                                   m_pTransferChunkSizeSpin->value());
         });
     }
 }
@@ -456,16 +488,90 @@ void FaClientMainWindow::slotRepoBrowseUpdated(const QJsonArray &entries)
 
 void FaClientMainWindow::slotTransferUpdated(const QJsonObject &transfer)
 {
-    upsertTransferRow(transfer);
+    // 同步到传输模型
+    m_pTransferModel->upsertTransfer(transfer);
+    // 同步到传输队列
+    m_pTransferQueue->addOrUpdateTransfer(transfer);
+}
+
+void FaClientMainWindow::slotCancelTransferRequested(const QString &transferId)
+{
+    m_pClient->requestCancelTransfer(transferId);
+    m_pTransferModel->cancelTransfer(transferId);
+}
+
+void FaClientMainWindow::slotBrowserUploadRequested(const QStringList &localPaths, const QString &remoteTargetDir,
+                                                     const QString &transferMode, int chunkSize)
+{
+    const QString targetNode = m_pConnectionBar->targetNodeId().trimmed();
+    if (targetNode.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("错误"), QStringLiteral("请先在顶部指定目标节点ID"));
+        return;
+    }
+
+    for (const QString &localPath : localPaths) {
+        const QFileInfo info(localPath);
+        if (!info.isFile()) {
+            continue;
+        }
+        const QString targetPath = remoteTargetDir == QStringLiteral("/")
+            ? QStringLiteral("/%1").arg(info.fileName())
+            : QStringLiteral("%1/%2").arg(remoteTargetDir).arg(info.fileName());
+
+        m_pClient->createTransfer(targetNode, localPath, targetPath, transferMode, chunkSize);
+        FaLogger::info(QStringLiteral("browser upload: %1 -> %2").arg(localPath, targetPath));
+    }
+}
+
+void FaClientMainWindow::slotBrowserDownloadRequested(const QStringList &remotePaths, const QString &localTargetDir,
+                                                       const QString &transferMode, int chunkSize)
+{
+    const QString targetNode = m_pConnectionBar->targetNodeId().trimmed();
+    if (targetNode.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("错误"), QStringLiteral("请先在顶部指定目标节点ID"));
+        return;
+    }
+
+    for (const QString &remotePath : remotePaths) {
+        const QFileInfo remoteFileInfo(remotePath);
+        const QString localPath = QDir(localTargetDir).absoluteFilePath(remoteFileInfo.fileName());
+
+        // 远程文件下载需要通过仓库或传输协议
+        // 这里简化处理：创建传输任务，源节点为目标节点
+        m_pClient->createTransfer(targetNode, remotePath, localPath, transferMode, chunkSize);
+        FaLogger::info(QStringLiteral("browser download: %1 -> %2").arg(remotePath, localPath));
+    }
+}
+
+void FaClientMainWindow::slotBrowserBrowseRequested(const QString &targetNodeId, const QString &path)
+{
+    m_pClient->requestBrowseList(targetNodeId, path);
+}
+
+void FaClientMainWindow::slotTransferModelStateChanged(const QString &transferId)
+{
+    FaTransferState *state = m_pTransferModel->get(transferId);
+    if (!state) {
+        return;
+    }
+
+    m_pTransferQueue->updateProgress(transferId,
+                                     state->transferredBytes,
+                                     state->totalBytes,
+                                     state->currentSpeedBps,
+                                     FaTransferModel::formatEta(state->totalBytes - state->transferredBytes,
+                                                                state->currentSpeedBps));
+    m_pTransferQueue->updateStatus(transferId, state->status);
+}
+
+void FaClientMainWindow::slotReconnectStateChanged(bool isReconnecting, int countdownSec)
+{
+    m_pConnectionBar->setReconnectState(isReconnecting, countdownSec);
 }
 
 void FaClientMainWindow::setConnectionInputsEnabled(bool enabled)
 {
-    m_pHostEdit->setEnabled(enabled);
-    m_pPortSpin->setEnabled(enabled);
-    m_pNodeIdEdit->setEnabled(enabled);
-    m_pTargetNodeEdit->setEnabled(enabled);
-    m_pConnectButton->setEnabled(enabled);
+    m_pConnectionBar->setInputsEnabled(enabled);
 }
 
 void FaClientMainWindow::fillNodeTable(QTableWidget *table, const QJsonArray &nodes)
@@ -517,34 +623,6 @@ void FaClientMainWindow::fillBrowseTable(const QJsonArray &entries)
     }
 }
 
-void FaClientMainWindow::upsertTransferRow(const QJsonObject &transfer)
-{
-    const QString transferId = jsonString(transfer, QStringLiteral("transfer_id"));
-    if (transferId.isEmpty()) {
-        return;
-    }
-
-    int row = -1;
-    for (int i = 0; i < m_pTransferTable->rowCount(); ++i) {
-        if (m_pTransferTable->item(i, 0) && m_pTransferTable->item(i, 0)->text() == transferId) {
-            row = i;
-            break;
-        }
-    }
-    if (row < 0) {
-        row = m_pTransferTable->rowCount();
-        m_pTransferTable->insertRow(row);
-    }
-
-    setItem(m_pTransferTable, row, 0, transferId);
-    setItem(m_pTransferTable, row, 1, jsonString(transfer, QStringLiteral("transfer_mode")));
-    setItem(m_pTransferTable, row, 2, jsonString(transfer, QStringLiteral("source_node_id")));
-    setItem(m_pTransferTable, row, 3, jsonString(transfer, QStringLiteral("target_node_id")));
-    setItem(m_pTransferTable, row, 4, jsonString(transfer, QStringLiteral("task_status")));
-    setItem(m_pTransferTable, row, 5, jsonString(transfer, QStringLiteral("file_name")));
-    setItem(m_pTransferTable, row, 6, jsonString(transfer, QStringLiteral("file_size")));
-}
-
 quint64 FaClientMainWindow::repoIdFromUi() const
 {
     bool ok = false;
@@ -566,11 +644,9 @@ quint64 FaClientMainWindow::repoIdFromUi() const
     return 0;
 }
 
-void FaClientMainWindow::createTransferWithMode(const QString &transferMode)
+void FaClientMainWindow::createTransferWithMode(const QString &transferMode, const QString &sourcePath,
+                                                 const QString &targetPath, const QString &targetNodeId, int chunkSize)
 {
-    const QString sourcePath = m_pTransferSourcePathEdit->text().trimmed();
-    const QString targetPath = m_pTransferTargetPathEdit->text().trimmed();
-    const QString targetNodeId = m_pTargetNodeEdit->text().trimmed();
     const QFileInfo sourceInfo(sourcePath);
     if (sourcePath.isEmpty() || !sourceInfo.exists() || !sourceInfo.isFile()) {
         if (hasArgument(QStringLiteral("--auto-transfer"))) {
@@ -597,11 +673,7 @@ void FaClientMainWindow::createTransferWithMode(const QString &transferMode)
         return;
     }
 
-    m_pClient->createTransfer(targetNodeId,
-                             sourcePath,
-                             targetPath,
-                             transferMode,
-                             m_pTransferChunkSizeSpin->value());
+    m_pClient->createTransfer(targetNodeId, sourcePath, targetPath, transferMode, chunkSize);
 }
 
 QString FaClientMainWindow::argumentValue(const QString &prefix) const
@@ -727,7 +799,7 @@ void FaClientMainWindow::scheduleAutoBrowseActions()
                        this,
                        [this]() {
                            const QString targetNodeId = argumentValue(QStringLiteral("--browse-target=")).isEmpty()
-                               ? m_pTargetNodeEdit->text()
+                               ? m_pConnectionBar->targetNodeId()
                                : argumentValue(QStringLiteral("--browse-target="));
                            const QString browsePath = argumentValue(QStringLiteral("--browse-path="));
                            FaLogger::info(QStringLiteral("auto browse list target=%1 path=%2")

@@ -35,8 +35,10 @@ FaTcpClient::FaTcpClient(QObject *parent)
     m_strNodeId = QStringLiteral("edge-%1").arg(hostName);
 
     m_timerReconnect.setInterval(3000);
+    m_timerReconnectCountdown.setInterval(1000);
     m_timerHeartbeat.setInterval(m_nHeartbeatIntervalSec * 1000);
     connect(&m_timerReconnect, &QTimer::timeout, this, &FaTcpClient::slotConnectToServer);
+    connect(&m_timerReconnectCountdown, &QTimer::timeout, this, &FaTcpClient::slotReconnectCountdown);
     connect(&m_timerHeartbeat, &QTimer::timeout, this, &FaTcpClient::slotSendHeartbeat);
     connect(&m_tcpSocket, &QTcpSocket::connected, this, &FaTcpClient::slotConnected);
     connect(&m_tcpSocket, &QTcpSocket::disconnected, this, &FaTcpClient::slotDisconnected);
@@ -238,6 +240,25 @@ void FaTcpClient::createRepoDownload(quint64 repoId,
                         .arg(effectiveRepoPath, effectiveTargetPath));
 }
 
+void FaTcpClient::requestCancelTransfer(const QString &transferId)
+{
+    if (m_strSessionId.isEmpty() || transferId.isEmpty()) {
+        return;
+    }
+
+    Protocol::MessageEnvelope envelope;
+    envelope.header = Protocol::createHeader(QString::fromLatin1(Protocol::MessageType::Cmd),
+                                             QString::fromLatin1(Protocol::Command::TransferCancelReq),
+                                             m_strNodeId,
+                                             QStringLiteral("cloud"),
+                                             true);
+    envelope.header.sessionId = m_strSessionId;
+    envelope.header.routePath = QStringList() << m_strNodeId << QStringLiteral("cloud");
+    envelope.body.insert(QStringLiteral("transfer_id"), transferId);
+    sendJsonLine(Protocol::FaJsonUtil::serializeEnvelopeLine(envelope));
+    emit sigLogMessage(QStringLiteral("cancel transfer request sent transfer_id=%1").arg(transferId));
+}
+
 void FaTcpClient::slotConnectToServer()
 {
     if (m_tcpSocket.state() == QAbstractSocket::ConnectedState ||
@@ -266,6 +287,40 @@ void FaTcpClient::slotDisconnected()
     emit sigLogMessage(QStringLiteral("server disconnected"));
     m_timerHeartbeat.stop();
     m_strSessionId.clear();
+
+    // 启动重连倒计时
+    m_nReconnectCountdown = 3;
+    m_timerReconnectCountdown.start();
+    emit sigReconnectState(true, m_nReconnectCountdown);
+}
+
+void FaTcpClient::slotDisconnect()
+{
+    // 手动断开：停止所有定时器，断开 socket
+    m_timerReconnect.stop();
+    m_timerReconnectCountdown.stop();
+    m_timerHeartbeat.stop();
+    m_nReconnectCountdown = 0;
+    emit sigReconnectState(false, 0);
+
+    if (m_tcpSocket.state() != QAbstractSocket::UnconnectedState) {
+        m_tcpSocket.disconnectFromHost();
+    }
+    emit sigStatusChanged(QStringLiteral("已断开"));
+    emit sigLogMessage(QStringLiteral("user disconnected"));
+    m_strSessionId.clear();
+}
+
+void FaTcpClient::slotReconnectCountdown()
+{
+    if (m_nReconnectCountdown > 0) {
+        --m_nReconnectCountdown;
+        emit sigReconnectState(true, m_nReconnectCountdown);
+    }
+    if (m_nReconnectCountdown <= 0) {
+        m_timerReconnectCountdown.stop();
+        emit sigReconnectState(false, 0);
+    }
 }
 
 void FaTcpClient::slotError(QAbstractSocket::SocketError)
@@ -482,6 +537,9 @@ void FaTcpClient::handleEnvelope(const Protocol::MessageEnvelope &envelope)
                                 QString::number(legacyJsonAckRemoveInVersion),
                                 binaryAckPayloadFormat));
         emit sigStatusChanged(QStringLiteral("已注册，心跳间隔 %1 秒").arg(m_nHeartbeatIntervalSec));
+        m_timerReconnectCountdown.stop();
+        m_nReconnectCountdown = 0;
+        emit sigReconnectState(false, 0);
         emit sigRegistered(m_strNodeId, m_strSessionId);
         emit sigLogMessage(QStringLiteral("register success session_id=%1").arg(m_strSessionId));
         slotSendHeartbeat();
@@ -638,7 +696,15 @@ void FaTcpClient::handleEnvelope(const Protocol::MessageEnvelope &envelope)
                 m_mapTransfers.insert(transferId, runtime);
             }
             if (transferMode == QStringLiteral("SERVER_CACHE")) {
-                sendServerCacheDownloadRequest(transferId);
+                // SERVER_CACHE 下载续传：检查是否有未完成的 .part 文件
+                TransferRuntime &runtime = m_mapTransfers[transferId];
+                const QString partPath = runtime.targetPath + QStringLiteral(".part");
+                if (QFile::exists(partPath) && !runtime.resumeQuerySent) {
+                    runtime.resumeQuerySent = true;
+                    sendResumeQuery(transferId);
+                } else {
+                    sendServerCacheDownloadRequest(transferId);
+                }
             } else if (m_bEnableReconnectResumeDemo) {
                 sendFileChunksFrom(transferId, 0, 2);
             } else if (m_bEnableSparseResumeDemo) {
@@ -685,6 +751,18 @@ void FaTcpClient::handleEnvelope(const Protocol::MessageEnvelope &envelope)
 
     if (envelope.header.cmd == QString::fromLatin1(Protocol::Command::ServerCacheDownloadChunk)) {
         handleServerCacheDownloadChunk(envelope);
+        return;
+    }
+
+    if (envelope.header.cmd == QString::fromLatin1(Protocol::Command::TransferCancelRsp)) {
+        const QString transferId = envelope.body.value(QStringLiteral("transfer_id")).toString();
+        const int result = envelope.body.value(QStringLiteral("result")).toInt();
+        if (result == Protocol::ErrorCode::Success) {
+            emit sigLogMessage(QStringLiteral("transfer cancelled transfer_id=%1").arg(transferId));
+        } else {
+            emit sigLogMessage(QStringLiteral("cancel transfer failed transfer_id=%1: %2")
+                                   .arg(transferId, envelope.body.value(QStringLiteral("message")).toString()));
+        }
         return;
     }
 }
@@ -1369,6 +1447,14 @@ void FaTcpClient::handleResumeQueryResponse(const Protocol::MessageEnvelope &res
                        .arg(resumeFromChunk)
                        .arg(resumeFromOffset)
                        .arg(missingChunkIndexes.size()));
+
+    // SERVER_CACHE 模式：续传查询后直接发起下载请求
+    if (m_mapTransfers.contains(transferId) &&
+        m_mapTransfers[transferId].transferMode == QStringLiteral("SERVER_CACHE")) {
+        sendServerCacheDownloadRequest(transferId);
+        return;
+    }
+
     if (!missingChunkIndexes.isEmpty()) {
         sendFileChunkIndexes(transferId, missingChunkIndexes);
         return;
