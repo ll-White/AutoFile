@@ -47,7 +47,7 @@ QJsonArray stringListToArray(const QStringList &list)
     return array;
 }
 
-} // namespace
+} // 匿名命名空间
 
 MessageHeader createHeader(const QString &msgType,
                            const QString &cmd,
@@ -215,5 +215,5 @@ QJsonObject makeChunkAckBody(int result,
     return body;
 }
 
-} // namespace Protocol
-} // namespace FileAuto
+} // 命名空间 Protocol
+} // 命名空间 FileAuto

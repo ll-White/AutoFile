@@ -23,7 +23,7 @@ file(MAKE_DIRECTORY
 )
 
 set_target_properties(FileAutoServer PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/bin"
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lib"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lib"
 )
@@ -31,7 +31,7 @@ set_target_properties(FileAutoServer PROPERTIES
 foreach(CONFIG_TYPE DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     string(TOUPPER "${CONFIG_TYPE}" CONFIG_TYPE_UPPER)
     set_target_properties(FileAutoServer PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY_${CONFIG_TYPE_UPPER} "${CMAKE_CURRENT_SOURCE_DIR}/bin"
+        RUNTIME_OUTPUT_DIRECTORY_${CONFIG_TYPE_UPPER} "${CMAKE_SOURCE_DIR}/bin"
         ARCHIVE_OUTPUT_DIRECTORY_${CONFIG_TYPE_UPPER} "${CMAKE_CURRENT_SOURCE_DIR}/lib"
         LIBRARY_OUTPUT_DIRECTORY_${CONFIG_TYPE_UPPER} "${CMAKE_CURRENT_SOURCE_DIR}/lib"
     )
@@ -54,7 +54,7 @@ target_link_libraries(FileAutoServer
 add_custom_command(TARGET FileAutoServer POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_SOURCE_DIR}/database.sql
-        $<TARGET_FILE_DIR:FileAutoServer>/database.sql
+        "${FILEAUTO_BIN_DIR}/database.sql"
 )
 
 fileauto_deploy_qt(FileAutoServer)

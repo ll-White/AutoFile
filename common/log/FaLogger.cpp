@@ -20,7 +20,7 @@ void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &m
            << message << endl;
 }
 
-} // namespace
+} // 匿名命名空间
 
 void FaLogger::install()
 {
@@ -59,4 +59,4 @@ QString FaLogger::levelName(QtMsgType type)
     return QStringLiteral("LOG");
 }
 
-} // namespace FileAuto
+} // 命名空间 FileAuto

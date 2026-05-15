@@ -208,7 +208,7 @@ QJsonObject loadSection(const QStringList &arguments,
     return root.value(sectionName).toObject();
 }
 
-} // namespace
+} // 匿名命名空间
 
 QString FaConfigFile::pathFromArguments(const QStringList &arguments)
 {
@@ -249,4 +249,4 @@ QString FaConfigFile::sectionStringValue(const QStringList &arguments,
     return valueToString(firstValue(section, QStringList() << keyName << normalizedKey));
 }
 
-} // namespace FileAuto
+} // 命名空间 FileAuto

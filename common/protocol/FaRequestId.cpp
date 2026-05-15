@@ -10,5 +10,5 @@ QString FaRequestId::create()
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
-} // namespace Protocol
-} // namespace FileAuto
+} // 命名空间 Protocol
+} // 命名空间 FileAuto

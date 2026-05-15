@@ -56,5 +56,5 @@ bool FaJsonUtil::parseEnvelope(const QByteArray &data, MessageEnvelope *envelope
     return envelopeFromJson(object, envelope, errorMessage);
 }
 
-} // namespace Protocol
-} // namespace FileAuto
+} // 命名空间 Protocol
+} // 命名空间 FileAuto

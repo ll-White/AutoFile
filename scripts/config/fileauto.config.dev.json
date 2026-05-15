@@ -1,0 +1,42 @@
+{
+  "server": {
+    "port": 29300,
+    "auth_token": "dev-change-me-pre-shared-token",
+    "ack_protocol_version": 1,
+    "cache_cleanup_sec": 30,
+    "db": {
+      "driver": "QMYSQL",
+      "host": "127.0.0.1",
+      "port": 3306,
+      "user": "fileauto_dev",
+      "password": "change-me-dev-db-password",
+      "name": "FileAuto"
+    },
+    "retry": {
+      "scan_sec": 1,
+      "timeout_sec": 3,
+      "max_count": 2,
+      "batch_limit": 20
+    }
+  },
+  "client": {
+    "host": "127.0.0.1",
+    "port": 29300,
+    "node_id": "fileauto-dev-client-01",
+    "target_node": "",
+    "auth_token": "dev-change-me-pre-shared-token",
+    "capabilities": [
+      "browse",
+      "upload",
+      "download",
+      "relay",
+      "repo"
+    ],
+    "browse_roots": [
+      "D:/FileAutoDevShare"
+    ],
+    "auto_connect": false,
+    "no_demo_transfer": true,
+    "no_repo_demo_flow": true
+  }
+}

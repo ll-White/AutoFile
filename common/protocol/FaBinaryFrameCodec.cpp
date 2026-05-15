@@ -11,7 +11,7 @@
 namespace FileAuto {
 namespace Protocol {
 
-const quint32 FaBinaryFrameCodec::Magic = 0x46544631; // FTF1
+const quint32 FaBinaryFrameCodec::Magic = 0x46544631; // 魔数：FTF1
 const int FaBinaryFrameCodec::FixedHeaderSize = 20;
 
 QByteArray FaBinaryFrameCodec::encode(FrameType frameType,
@@ -208,5 +208,5 @@ bool FaBinaryFrameCodec::decodeChunkAckPayloadV2(const QByteArray &payload,
     return true;
 }
 
-} // namespace Protocol
-} // namespace FileAuto
+} // 命名空间 Protocol
+} // 命名空间 FileAuto

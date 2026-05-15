@@ -1,0 +1,42 @@
+{
+  "server": {
+    "port": 29300,
+    "auth_token": "replace-with-production-pre-shared-token",
+    "ack_protocol_version": 1,
+    "cache_cleanup_sec": 300,
+    "db": {
+      "driver": "QMYSQL",
+      "host": "db.internal.example",
+      "port": 3306,
+      "user": "fileauto_app",
+      "password": "replace-with-secret-manager-value",
+      "name": "FileAuto"
+    },
+    "retry": {
+      "scan_sec": 2,
+      "timeout_sec": 5,
+      "max_count": 3,
+      "batch_limit": 100
+    }
+  },
+  "client": {
+    "host": "fileauto-server.internal.example",
+    "port": 29300,
+    "node_id": "fileauto-prod-client-01",
+    "target_node": "",
+    "auth_token": "replace-with-production-pre-shared-token",
+    "capabilities": [
+      "browse",
+      "upload",
+      "download",
+      "relay",
+      "repo"
+    ],
+    "browse_roots": [
+      "D:/FileAutoShare"
+    ],
+    "auto_connect": false,
+    "no_demo_transfer": true,
+    "no_repo_demo_flow": true
+  }
+}
